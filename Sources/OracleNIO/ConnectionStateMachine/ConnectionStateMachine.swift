@@ -1238,6 +1238,21 @@ extension ConnectionStateMachine {
         Self.sessionEndingServerErrors.contains(number)
     }
 
+    /// Errors after which the inbound byte stream can no longer be decoded in
+    /// step with the server: a connection error (a channel error, or a message
+    /// the decoder could not read, which `errorCaught` wraps as one) and a
+    /// message decoding failure. A Logoff sent then is never answered in a
+    /// form this decoder reads. An unexpected but decodable message keeps the
+    /// stream in step and is not listed.
+    static func desynchronizesStream(_ error: OracleSQLError) -> Bool {
+        switch error.code.base {
+        case .connectionError, .messageDecodingFailure:
+            return true
+        default:
+            return false
+        }
+    }
+
     static func endsServerSession(_ error: OracleSQLError) -> Bool {
         guard case .server = error.code.base, let number = error.serverInfo?.number else {
             return false
@@ -1267,9 +1282,12 @@ extension ConnectionStateMachine {
         if case .uncleanShutdown = error.code.base {
             action = .fireChannelInactive
             self.state = .readyToLogOff
-        } else if Self.endsServerSession(error) {
+        } else if Self.endsServerSession(error) || Self.desynchronizesStream(error) {
             // Nothing may be sent on a session the server has ended, not
-            // even a Logoff: close the channel right away.
+            // even a Logoff: close the channel right away. After a connection
+            // error the inbound stream cannot be trusted either, so a Logoff's
+            // answer would never be read and the channel would stay open --
+            // and pooled -- until the server gave up on it.
             action = .closeWithoutLogoff
             self.state = .closing
         } else {

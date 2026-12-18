@@ -212,4 +212,17 @@ extension ByteBuffer {
         }
         return true
     }
+
+    /// ``skipRawBytesChunked()`` for a decoder: a short buffer is reported as
+    /// `expectedAtLeastNRemainingBytes` ("need more data", so the decoder keeps
+    /// the partial message for the next packet) instead of a `false` that a
+    /// caller can ignore and so read the rest of the message out of step.
+    mutating func throwingSkipRawBytesChunked(
+        file: String = #fileID, line: Int = #line
+    ) throws(OraclePartialDecodingError) {
+        guard self.skipRawBytesChunked() else {
+            throw OraclePartialDecodingError.expectedAtLeastNRemainingBytes(
+                1, actual: self.readableBytes, file: file, line: line)
+        }
+    }
 }

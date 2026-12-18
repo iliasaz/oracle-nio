@@ -24,7 +24,8 @@ extension OracleBackendMessage {
             context: OracleBackendMessageDecoder.Context
         ) throws -> OracleBackendMessage.Status {
             let callStatus = try buffer.throwingReadUB4()
-            let endToEndSequenceNumber = buffer.readUB2()
+            // a short read is "need more data", never a missing field (fork issue 16)
+            let endToEndSequenceNumber: UInt16? = try buffer.throwingReadUB2()
             return .init(
                 callStatus: callStatus,
                 endToEndSequenceNumber: endToEndSequenceNumber

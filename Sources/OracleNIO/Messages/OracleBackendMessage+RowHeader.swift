@@ -26,19 +26,24 @@ extension OracleBackendMessage {
         static func decode(
             from buffer: inout ByteBuffer,
             context: OracleBackendMessageDecoder.Context
-        ) throws(OraclePartialDecodingError) -> OracleBackendMessage.RowHeader {
-            buffer.moveReaderIndex(forwardBy: 1)  // flags
+        ) throws -> OracleBackendMessage.RowHeader {
+            try buffer.throwingMoveReaderIndex(forwardBy: 1)  // flags
             try buffer.throwingSkipUB2()  // number of requests
             try buffer.throwingSkipUB4()  // iteration number
             try buffer.throwingSkipUB4()  // number of iterations
             try buffer.throwingSkipUB2()  // buffer length
             var bitVector: [UInt8]? = nil
-            if let bytesCount = buffer.readUB4(), bytesCount > 0 {
-                buffer.moveReaderIndex(forwardBy: 1)  // skip repeated length
-                bitVector = buffer.readBytes(length: Int(bytesCount))
+            // Every field below may be split from the rest by a packet boundary,
+            // so a short read is "need more data", never "absent" (fork issue 16).
+            let bytesCount = try buffer.throwingReadUB4()
+            if bytesCount > 0 {
+                try buffer.throwingMoveReaderIndex(forwardBy: 1)  // skip repeated length
+                bitVector = try buffer.throwingReadBytes(length: Int(bytesCount))
             }
-            if let numberOfBytes = buffer.readUB4(), numberOfBytes > 0 {
-                buffer.skipRawBytesChunked()  // rxhrid
+            // The rxhrid byte count is the header's LAST field, normally a lone
+            // 00: read as absent, it was left to be decoded as message ID 0.
+            if try buffer.throwingReadUB4() > 0 {
+                try buffer.throwingSkipRawBytesChunked()  // rxhrid
             }
             return .init(bitVector: bitVector)
         }

@@ -278,7 +278,11 @@ extension OracleBackendMessage {
             var columns: [ColumnStorage] = []
             if statementContext.isReturning {
                 for outBind in outBinds {
-                    let rowCount = buffer.readUB4() ?? 0
+                    // A short read is "need more data", never zero rows: the count may be in
+                    // the next TNS packet.
+                    guard let rowCount = buffer.readUB4() else {
+                        throw MissingDataDecodingError.Trigger()
+                    }
                     if rowCount > 0 {
                         for _ in 0..<rowCount {
                             columns.append(
@@ -322,7 +326,11 @@ extension OracleBackendMessage {
                 capabilities: capabilities
             )
 
-            let actualBytesCount = buffer.readSB4() ?? 0
+            // A short read is "need more data", never zero: the SB4 may be in the next TNS
+            // packet, and reading it as 0 left its byte to be read as the next message ID.
+            guard let actualBytesCount = buffer.readSB4() else {
+                throw MissingDataDecodingError.Trigger()
+            }
             if actualBytesCount < 0 && metadata.dataType._oracleType == .boolean {
                 return ByteBuffer(bytes: [0])  // empty buffer
             } else if actualBytesCount != 0 && !columnData.oracleColumnIsEmpty {

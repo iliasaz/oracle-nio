@@ -84,7 +84,7 @@ struct BackendError: OracleBackendMessage.PayloadDecodable, Hashable, Sendable {
         try buffer.throwingSkipUB4()  // success iters
         let byteCount = try buffer.throwingReadUB4()
         if byteCount > 0 {
-            buffer.skipRawBytesChunked()  // oerrdd (logical rowid)
+            try buffer.throwingSkipRawBytesChunked()  // oerrdd (logical rowid)
         }
 
         // batch error codes

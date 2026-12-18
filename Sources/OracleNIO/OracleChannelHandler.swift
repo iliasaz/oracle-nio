@@ -449,8 +449,12 @@ final class OracleChannelHandler: ChannelDuplexHandler {
             if let connectionCleanup {
                 self.closeConnectionAndCleanup(connectionCleanup, context: context)
             }
-            self.rowStream!.receive(completion: .failure(error))
+            // Detach before failing, as `.forwardStreamComplete` does: failing
+            // the stream can re-enter `cancel(for:)`/`request(for:)`, which
+            // must not reach a state machine that has no statement any more.
+            let rowStream = self.rowStream!
             self.rowStream = nil
+            rowStream.receive(completion: .failure(error))
             if let cursorID {
                 cleanupContext.cursorsToClose.insert(cursorID)
             } else if read {

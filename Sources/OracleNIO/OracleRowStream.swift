@@ -522,8 +522,9 @@ final class OracleRowStream: @unchecked Sendable {
             promise.succeed(rows)
 
         case .asyncSequence(let source, _):
-            source.finish()
+            // Consumed first, for the same reason as in `receiveError(_:)`.
             self.downstreamState = .consumed(.success(()))
+            source.finish()
 
         case .consumed:
             break
@@ -549,8 +550,10 @@ final class OracleRowStream: @unchecked Sendable {
             promise.fail(error)
 
         case .asyncSequence(let consumer, _):
-            consumer.finish(error)
+            // Consumed first: finishing the consumer terminates the sequence,
+            // whose delegate calls `cancel0()`, which must see the end.
             self.downstreamState = .consumed(.failure(error))
+            consumer.finish(error)
 
         case .consumed:
             break
